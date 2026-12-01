@@ -1,0 +1,80 @@
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // Base de datos H2: se usa el jar que está en lib/ (solo lo necesita el servidor)
+    implementation files('lib/h2.jar')
+}
+
+// Los .java están directamente en src2/, sin subcarpetas main/java
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src2']
+        }
+    }
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+}
+
+// ./gradlew servidor [-Ppuerto=1099] [-Pbd=./datos/datos] [-Pip=192.168.1.10]
+//   La base de datos queda en datos/datos.mv.db
+//   -Pip: IP/nombre con el que los clientes alcanzan esta máquina (solo si hay varios
+//         equipos o si RMI anuncia una dirección incorrecta, p. ej. 127.0.1.1)
+tasks.register('servidor', JavaExec) {
+    group = 'application'
+    description = 'Arranca el servidor de mensajería (registro RMI + base de datos H2)'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'Servidor'
+    args = [project.findProperty('puerto') ?: '1099',
+            project.findProperty('bd') ?: './datos/datos']
+    if (project.hasProperty('ip')) {
+        systemProperty 'java.rmi.server.hostname', project.property('ip')
+    }
+}
+
+// ./gradlew cliente [-Phost=localhost] [-Ppuerto=1099] [-Pid=ana] [-Pip=192.168.1.20]
+//   -Pip: IP de ESTE equipo, para que los otros clientes puedan escribirle directamente
+tasks.register('cliente', JavaExec) {
+    group = 'application'
+    description = 'Arranca un cliente de mensajería con interfaz gráfica'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'Cliente'
+    def argumentos = [project.findProperty('host') ?: 'localhost',
+                      project.findProperty('puerto') ?: '1099']
+    if (project.hasProperty('id')) {
+        argumentos << project.property('id')
+    }
+    args = argumentos
+    if (project.hasProperty('ip')) {
+        systemProperty 'java.rmi.server.hostname', project.property('ip')
+    }
+}
+
+// ./gradlew empaquetar  ->  genera mensajeria.jar (clases + H2) en la raíz del proyecto:
+//   java -cp mensajeria.jar Servidor
+//   java -cp mensajeria.jar Cliente localhost 1099 ana
+tasks.register('empaquetar', Jar) {
+    group = 'build'
+    description = 'Genera mensajeria.jar con las clases y H2 incluido'
+    archiveFileName = 'mensajeria.jar'
+    destinationDirectory = projectDir
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    from { configurations.runtimeClasspath.collect { zipTree(it) } }
+}
+
+// Copia las librerías a build/libs-run para lanzar los programas con 'java' directamente:
+//   ./gradlew classes libs
+//   java -cp "build/classes/java/main:build/libs-run/*" Cliente localhost 1099 ana
+tasks.register('libs', Copy) {
+    from configurations.runtimeClasspath
+    into layout.buildDirectory.dir('libs-run')
+}
