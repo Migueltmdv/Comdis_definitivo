@@ -1,43 +1,13 @@
-import java.rmi.RemoteException;
-import java.util.concurrent.ExecutionException;
-import javax.swing.SwingUtilities;
+import java.rmi.registry.LocateRegistry;
+import javax.swing.*;
 
-/**
- * Punto de entrada del cliente. Uso: Cliente [host=localhost] [puerto=1099] [usuario]
- * Abre la pantalla de acceso (VentanaAcceso) y, tras entrar, la ventana de chat.
- */
-public class Cliente {
-
+/** Punto de entrada del cliente. Uso: Cliente [host=localhost] [puerto=1099] [puertoBuzon=0] */
+public final class Cliente {
     public static void main(String[] args) {
-        String host = args.length > 0 ? args[0] : "localhost";
-        int puerto = 1099;
-        if (args.length > 1) {
-            try {
-                puerto = Integer.parseInt(args[1]);
-            } catch (NumberFormatException e) {
-                System.err.println("Puerto no válido, se usa 1099");
-            }
-        }
-        String id = args.length > 2 ? args[2] : "";
-        Seguridad.configurarRMI(15000);
-        final int p = puerto;
-        SwingUtilities.invokeLater(() -> VentanaAcceso.mostrar(host, p, id));
-    }
-
-    /** Traduce una excepción a un mensaje legible (sin detalles internos). */
-    static String textoError(Throwable e) {
-        while (e instanceof ExecutionException && e.getCause() != null) {
-            e = e.getCause();
-        }
-        if (e instanceof ErrorServicio) {
-            return e.getMessage();
-        }
-        if (e instanceof RemoteException || e instanceof java.rmi.NotBoundException) {
-            return "No se pudo comunicar con el servidor";
-        }
-        if (e instanceof SecurityException) {
-            return "Operación rechazada por seguridad";
-        }
-        return "Error: " + e;
+        try {
+            var d=(InterfazServidor)LocateRegistry.getRegistry(args.length>0?args[0]:"localhost",args.length>1?Integer.parseInt(args[1]):1099).lookup("Chat");
+            int p=args.length>2?Integer.parseInt(args[2]):0;
+            SwingUtilities.invokeLater(()->ImplementacionCliente.acceso(d,p));
+        } catch(Exception e) { JOptionPane.showMessageDialog(null,"No se pudo abrir el directorio: "+e.getMessage()); }
     }
 }

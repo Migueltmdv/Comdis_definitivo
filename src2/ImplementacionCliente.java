@@ -1,243 +1,159 @@
-import java.nio.charset.StandardCharsets;
-import java.rmi.RemoteException;
-import java.rmi.registry.LocateRegistry;
-import java.rmi.registry.Registry;
+import java.awt.*;
+import java.awt.event.*;
 import java.rmi.server.UnicastRemoteObject;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.swing.*;
 
-/**
- * Lógica del cliente (sin interfaz gráfica). Exporta su propio objeto remoto
- * para que los AMIGOS le envíen mensajes directamente, y usa las referencias
- * remotas de sus amigos para enviarles los suyos. El servidor nunca ve un mensaje.
- */
-public class ImplementacionCliente implements InterfazCliente {
-    public static final int MAX_MENSAJE = 1000;
-
-    /** Eventos que la interfaz gráfica (o un test) quiere conocer. */
-    public interface Oyente {
-        void listaAmigosCambiada();
-        void mensaje(String de, String texto);
-        void solicitud(String de);
-        void aviso(String texto);
-    }
-
-    @FunctionalInterface
-    public interface Accion {
-        void ejecutar() throws Exception;
-    }
-
-    private final String host;
-    private final int puerto;
+public final class ImplementacionCliente implements InterfazCliente {
+    private final JFrame ventana=new JFrame("Mensajería RMI");
+    private final JList<String> contactos=new JList<>();
+    private final JTextArea charla=new JTextArea(), avisos=new JTextArea(4,32);
+    private final JTextField texto=new JTextField();
+    private final JButton enviar=new JButton("Enviar"), pendientes=new JButton("Solicitudes (0)");
+    private final Map<String,StringBuilder> historial=new HashMap<>();
+    private final ExecutorService tareas=Executors.newSingleThreadExecutor();
+    private final InterfazServidor servidor;
     private final String usuario;
-    private volatile String clave;
-
-    private InterfazServidor servidor;
-    private InterfazCliente stub;
-    private String token;
-    private final Object cerrojo = new Object();
-
-    private final Set<String> amigos = ConcurrentHashMap.newKeySet();
-    private final Map<String, InterfazCliente> conectados = new ConcurrentHashMap<>();
-    private volatile Oyente oyente;
-    private final ExecutorService envios = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "envio");
-        t.setDaemon(true);
-        return t;
-    });
-
-    public ImplementacionCliente(String host, int puerto, String usuario, String clave) throws ErrorServicio {
-        this.host = host;
-        this.puerto = puerto;
-        this.usuario = Seguridad.normalizarNombre(usuario);
-        Seguridad.validarClave(clave);
-        this.clave = clave;
+    private UUID sesion;
+    private InterfazServidor.Vista vista;
+    private volatile boolean cerrado;
+    private ImplementacionCliente(InterfazServidor servidor,String usuario) {
+        this.servidor=servidor; this.usuario=usuario;
     }
-
-    public void setOyente(Oyente o) {
-        this.oyente = o;
-    }
-
-    public String usuario() {
-        return usuario;
-    }
-
-    // -------------------------------------------------------- acceso al servidor
-
-    private static InterfazServidor localizar(String host, int puerto) throws Exception {
-        Registry registro = LocateRegistry.getRegistry(host, puerto);
-        return (InterfazServidor) registro.lookup(InterfazServidor.NOMBRE);
-    }
-
-    public static void registrar(String host, int puerto, String usuario, String clave)
-            throws Exception {
-        Seguridad.normalizarNombre(usuario);
-        Seguridad.validarClave(clave);
-        localizar(host, puerto).registrar(usuario, clave);
-    }
-
-    /** Exporta el objeto remoto y se conecta. Devuelve las solicitudes pendientes. */
-    public List<String> conectar() throws Exception {
-        synchronized (cerrojo) { // las notificaciones del servidor esperan a que termine
-            stub = (InterfazCliente) UnicastRemoteObject.exportObject(this, 0);
-            try {
-                servidor = localizar(host, puerto);
-                EstadoInicial e = servidor.conectar(usuario, clave, stub);
-                token = e.token;
-                amigos.addAll(e.amigos);
-                conectados.putAll(e.conectados);
-                return e.solicitudesPendientes;
-            } catch (Exception ex) {
-                UnicastRemoteObject.unexportObject(this, true);
-                throw ex;
-            }
-        }
-    }
-
-    public void desconectar() {
-        try {
-            servidor.desconectar(usuario, clave, stub);
-        } catch (Exception ignorada) {
-            // si el servidor no responde, él mismo nos dará por caídos
-        }
-        try {
-            UnicastRemoteObject.unexportObject(this, true);
-        } catch (Exception ignorada) { }
-        envios.shutdownNow();
-    }
-
-    public void cambiarClave(String nueva) throws Exception {
-        Seguridad.validarClave(nueva);
-        servidor.cambiarClave(usuario, clave, stub, nueva);
-        clave = nueva;
-    }
-
-    public void solicitarAmistad(String destino) throws Exception {
-        servidor.solicitarAmistad(usuario, clave, stub, destino);
-    }
-
-    public void responderSolicitud(String solicitante, boolean aceptar) throws Exception {
-        servidor.responderSolicitud(usuario, clave, stub, solicitante, aceptar);
-    }
-
-    // ---------------------------------------------------- mensajes cliente-cliente
-
-    /** Envía el mensaje DIRECTAMENTE al cliente del amigo (sin pasar por el servidor). */
-    public void enviar(String amigo, String texto) {
-        InterfazCliente destino = conectados.get(amigo);
-        if (destino == null) {
-            avisar("'" + amigo + "' no está en línea");
-            return;
-        }
-        String t = texto.length() > MAX_MENSAJE ? texto.substring(0, MAX_MENSAJE) : texto;
-        envios.execute(() -> {
-            try {
-                destino.recibirMensaje(usuario, stub, t);
-            } catch (RemoteException e) {
-                conectados.remove(amigo, destino);
-                avisar("No se pudo entregar el mensaje a '" + amigo + "'");
-                cambiada();
-            }
+    @Override
+    public void recibir(String de,String mensaje) {
+        SwingUtilities.invokeLater(() -> {
+            agregar(de,de,mensaje);
+            if(!de.equals(contactos.getSelectedValue())) aviso("Mensaje de "+de+".");
         });
     }
-
-    @Override
-    public void recibirMensaje(String de, InterfazCliente refEmisor, String texto) {
-        // Solo se aceptan mensajes de amigos en línea cuya referencia coincide con
-        // la que nos dio el servidor: nadie puede suplantar a un amigo.
-        InterfazCliente esperado = de == null ? null : conectados.get(de);
-        if (esperado == null || refEmisor == null || !esperado.equals(refEmisor)) {
-            throw new SecurityException("Emisor no autorizado");
-        }
-        if (texto == null || texto.length() > 2 * MAX_MENSAJE) {
-            throw new SecurityException("Mensaje no válido");
-        }
-        Oyente o = oyente;
-        if (o != null) {
-            o.mensaje(de, texto);
-        }
+    private void aviso(String mensaje) { avisos.append(mensaje+"\n"); avisos.setCaretPosition(avisos.getDocument().getLength()); }
+    private void agregar(String contacto,String de,String mensaje) {
+        historial.computeIfAbsent(contacto,k->new StringBuilder()).append(de).append(" › ").append(mensaje).append('\n');
+        if(contacto.equals(contactos.getSelectedValue())) mostrar();
     }
-
-    // ------------------------------------------------- notificaciones del servidor
-
-    private void verificar(String t) {
-        synchronized (cerrojo) {
-            if (t == null || token == null || !MessageDigest.isEqual(
-                    t.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
-                throw new SecurityException("Token de servidor no válido");
+    private void mostrar() {
+        String n=contactos.getSelectedValue();
+        charla.setText(historial.getOrDefault(n,new StringBuilder()).toString());
+        charla.setCaretPosition(charla.getDocument().getLength());
+        enviar.setEnabled(n!=null && vista.contactos().containsKey(n));
+    }
+    private void actualizar(InterfazServidor.Vista v) {
+        vista=v;
+        String anterior=contactos.getSelectedValue();
+        var nombres=new TreeSet<>(v.contactos().keySet());
+        nombres.addAll(historial.keySet());
+        contactos.setListData(nombres.toArray(String[]::new));
+        if(anterior!=null) contactos.setSelectedValue(anterior,true);
+        if(contactos.getSelectedIndex()<0 && !nombres.isEmpty()) contactos.setSelectedIndex(0);
+        pendientes.setText("Solicitudes ("+v.pendientes().size()+")");
+        pendientes.setEnabled(!v.pendientes().isEmpty());
+        aviso(v.aviso()); mostrar();
+    }
+    interface Trabajo { void ejecutar() throws Exception; }
+    private void trabajar(Trabajo t) {
+        tareas.submit(() -> {
+            try { t.ejecutar(); }
+            catch(Exception e) { SwingUtilities.invokeLater(()->aviso("Error: "+e.getMessage())); }
+        });
+    }
+    private void enviar() {
+        String n=contactos.getSelectedValue(), mensaje=texto.getText().strip();
+        InterfazCliente destino=vista.contactos().get(n==null?"":n);
+        if(destino==null || mensaje.isEmpty()) return;
+        texto.setText("");
+        trabajar(()->{
+            destino.recibir(usuario,mensaje);
+            SwingUtilities.invokeLater(()->agregar(n,"Yo",mensaje));
+        });
+    }
+    private void solicitudes() {
+        String n=(String)JOptionPane.showInputDialog(ventana,"Selecciona quién te pide amistad","Solicitudes",
+            JOptionPane.QUESTION_MESSAGE,null,vista.pendientes().toArray(),null);
+        if(n==null) return;
+        int r=JOptionPane.showConfirmDialog(ventana,"¿Aceptar la amistad de "+n+"?","Amistad",JOptionPane.YES_NO_CANCEL_OPTION);
+        if(r==0 || r==1) trabajar(()->servidor.responder(sesion,n,r==0));
+    }
+    private void clave() {
+        var actual=new JPasswordField(); var nueva=new JPasswordField();
+        if(JOptionPane.showConfirmDialog(ventana,new Object[]{"Clave actual",actual,"Clave nueva",nueva},
+            "Cambiar clave",JOptionPane.OK_CANCEL_OPTION)!=0) return;
+        String a=new String(actual.getPassword()), b=new String(nueva.getPassword());
+        trabajar(()->{ servidor.cambiarClave(sesion,a,b); SwingUtilities.invokeLater(()->aviso("Clave actualizada.")); });
+    }
+    private void abrir(InterfazServidor.Acceso acceso) {
+        sesion=acceso.sesion(); vista=acceso.inicial();
+        ventana.setTitle(usuario+" · Mensajería RMI");
+        ventana.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        ventana.addWindowListener(new WindowAdapter(){ public void windowClosing(WindowEvent e){ cerrar(); } });
+        var barra=new JPanel(new FlowLayout(FlowLayout.LEFT));
+        var pedir=new JButton("Añadir amigo");
+        pedir.addActionListener(e->{
+            String n=JOptionPane.showInputDialog(ventana,"Nombre del usuario");
+            if(n!=null) trabajar(()->{ servidor.solicitar(sesion,n.strip()); SwingUtilities.invokeLater(()->aviso("Solicitud enviada a "+n+".")); });
+        });
+        pendientes.addActionListener(e->solicitudes()); barra.add(pedir); barra.add(pendientes);
+        var b=new JButton("Cambiar clave"); b.addActionListener(e->clave()); barra.add(b);
+        var salir=new JButton("Desconectar"); salir.addActionListener(e->cerrar()); barra.add(salir);
+        ventana.add(barra,BorderLayout.NORTH);
+        contactos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        contactos.setCellRenderer(new DefaultListCellRenderer(){
+            public Component getListCellRendererComponent(JList<?> l,Object v,int i,boolean sel,boolean foco) {
+                return super.getListCellRendererComponent(l,v+(vista.contactos().containsKey(v)?" · en línea":" · desconectado"),i,sel,foco);
             }
+        });
+        contactos.addListSelectionListener(e->mostrar());
+        charla.setEditable(false); charla.setLineWrap(true); charla.setWrapStyleWord(true); avisos.setEditable(false);
+        var division=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,new JScrollPane(contactos),new JScrollPane(charla));
+        division.setDividerLocation(195); ventana.add(division);
+        var abajo=new JPanel(new BorderLayout()); var escribir=new JPanel(new BorderLayout());
+        enviar.addActionListener(e->enviar()); texto.addActionListener(e->enviar());
+        escribir.add(texto); escribir.add(enviar,BorderLayout.EAST); abajo.add(escribir,BorderLayout.NORTH);
+        abajo.add(new JScrollPane(avisos)); ventana.add(abajo,BorderLayout.SOUTH);
+        actualizar(vista);
+        ventana.setSize(720,460); ventana.setLocationByPlatform(true); ventana.setVisible(true);
+        new Thread(this::escuchar,"presencia").start();
+    }
+    private void escuchar() {
+        try {
+            while(!cerrado) {
+                var v=servidor.esperar(sesion);
+                if(v!=null) SwingUtilities.invokeLater(()->actualizar(v));
+            }
+        } catch(Exception e) {
+            if(!cerrado) SwingUtilities.invokeLater(()->aviso("Directorio desconectado. Puedes seguir usando los contactos conocidos."));
         }
     }
-
-    @Override
-    public void amigoConectado(String t, String nombre, InterfazCliente ref) {
-        verificar(t);
-        amigos.add(nombre);
-        conectados.put(nombre, ref);
-        cambiada();
+    private void cerrar() {
+        if(cerrado) return;
+        cerrado=true; ventana.dispose();
+        new Thread(()->{
+            try { servidor.salir(sesion); } catch(Exception ignored) {}
+            finally { tareas.shutdownNow(); System.exit(0); }
+        }).start();
     }
-
-    @Override
-    public void amigoDesconectado(String t, String nombre) {
-        verificar(t);
-        conectados.remove(nombre);
-        cambiada();
-    }
-
-    @Override
-    public void solicitudRecibida(String t, String de) {
-        verificar(t);
-        Oyente o = oyente;
-        if (o != null) {
-            o.solicitud(de);
-        }
-    }
-
-    @Override
-    public void nuevoAmigo(String t, String nombre, InterfazCliente ref) {
-        verificar(t);
-        amigos.add(nombre);
-        if (ref != null) {
-            conectados.put(nombre, ref);
-        }
-        avisar("Ahora eres amigo de '" + nombre + "'");
-        cambiada();
-    }
-
-    @Override
-    public void ping(String t) {
-        verificar(t);
-    }
-
-    // ------------------------------------------------------------------ consultas
-
-    public List<String> amigosOrdenados() {
-        List<String> l = new ArrayList<>(amigos);
-        l.sort(String::compareTo);
-        return l;
-    }
-
-    public boolean estaConectado(String amigo) {
-        return conectados.containsKey(amigo);
-    }
-
-    private void cambiada() {
-        Oyente o = oyente;
-        if (o != null) {
-            o.listaAmigosCambiada();
-        }
-    }
-
-    private void avisar(String texto) {
-        Oyente o = oyente;
-        if (o != null) {
-            o.aviso(texto);
-        }
+    static void acceso(InterfazServidor d,int puertoBuzon) {
+        var n=new JTextField(16); var c=new JPasswordField(16);
+        Object[] campos=new Object[]{"Usuario",n,"Clave",c};
+        Object[] opciones=new Object[]{"Entrar","Registrarme","Cancelar"};
+        int opcion=JOptionPane.showOptionDialog(null,campos,"Acceso",JOptionPane.DEFAULT_OPTION,
+            JOptionPane.PLAIN_MESSAGE,null,opciones,opciones[0]);
+        if(opcion<0 || opcion==opciones.length-1) return;
+        String nombre=n.getText().strip(), clave=new String(c.getPassword());
+        var cliente=new ImplementacionCliente(d,nombre);
+        new Thread(()->{
+            boolean exportado=false;
+            try {
+                if(opcion==1) d.registrar(nombre,clave);
+                var stub=(InterfazCliente)UnicastRemoteObject.exportObject(cliente,puertoBuzon);
+                exportado=true;
+                var a=d.entrar(nombre,clave,stub);
+                SwingUtilities.invokeLater(()->cliente.abrir(a));
+            } catch(Exception e) {
+                if(exportado) try { UnicastRemoteObject.unexportObject(cliente,true); } catch(Exception ignored) {}
+                SwingUtilities.invokeLater(()->{ JOptionPane.showMessageDialog(null,e.getMessage()); acceso(d,puertoBuzon); });
+            }
+        },"acceso").start();
     }
 }
