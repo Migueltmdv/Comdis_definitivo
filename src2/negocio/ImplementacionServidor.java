@@ -22,7 +22,7 @@ public final class ImplementacionServidor implements InterfazServidor {
 
     private static final class Sesion {
         final UUID id = UUID.randomUUID();
-        final String usuario;
+        String usuario;
         final InterfazCliente buzon;
         final Deque<Vista> avisosPendientes = new ArrayDeque<>();
         long ultimaActividad = System.nanoTime();
@@ -244,8 +244,11 @@ public final class ImplementacionServidor implements InterfazServidor {
         // YO ENTIENDO QUE PUEDDE SER UN HASHMAP TENGI Q VER
         ///IMPOTTANTEEEEEEEEEEEEEEEEEEEEEEEEEEE
         var contactos = new TreeMap<String, InterfazCliente>();
+        for (String amigo : baseDatos.listarAmigos(sesion.usuario)) {
+            contactos.put(amigo, null);
+        }
         for (Sesion otraSesion : sesionesPorUsuario.values()) {
-            if (sonAmigos(sesion.usuario, otraSesion.usuario)) {
+            if (contactos.containsKey(otraSesion.usuario)) {
                 contactos.put(otraSesion.usuario, otraSesion.buzon);
             }
         }

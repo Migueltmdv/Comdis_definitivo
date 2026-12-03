@@ -31,7 +31,6 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
@@ -158,7 +157,7 @@ public final class ImplementacionCliente implements InterfazCliente {
                 }
             }
             SwingUtilities.invokeLater(() -> {
-                JOptionPane.showMessageDialog(null, e.getMessage());
+                mostrarError("No se pudo iniciar sesión", e.getMessage());
                 if (registrar) {
                     registro(servidor, puertoBuzon);
                 } else {
@@ -200,7 +199,7 @@ public final class ImplementacionCliente implements InterfazCliente {
         barra.setBorder(BorderFactory.createEmptyBorder(2, 10, 2, 10));
 
         var botonAnadir = crearBotonVentana("Añadir amigo", new Color(37, 99, 235));
-        var botonCambiarClave = crearBotonVentana("Cambiar clave", new Color(71, 85, 105));
+        var botoncambiarClave = crearBotonVentana("Cambiar clave", new Color(71, 85, 105));
         var botonDesconectar = crearBotonVentana("Desconectar", new Color(220, 38, 38));
 
         botonAnadir.addActionListener(evento -> solicitarAmistad());
@@ -210,12 +209,12 @@ public final class ImplementacionCliente implements InterfazCliente {
         botonSolicitudes.setFocusPainted(false);
         botonSolicitudes.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         botonSolicitudes.addActionListener(evento -> responderSolicitud());
-        botonCambiarClave.addActionListener(evento -> cambiarClave());
+        botoncambiarClave.addActionListener(evento -> cambiarClave());
         botonDesconectar.addActionListener(evento -> cerrarSesion());
 
         barra.add(botonAnadir);
         barra.add(botonSolicitudes);
-        barra.add(botonCambiarClave);
+        barra.add(botoncambiarClave);
         barra.add(botonDesconectar);
         return barra;
     }
@@ -228,6 +227,7 @@ public final class ImplementacionCliente implements InterfazCliente {
         boton.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         boton.setFocusPainted(false);
         boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        aplicarHover(boton, color);
         return boton;
     }
 
@@ -237,7 +237,7 @@ public final class ImplementacionCliente implements InterfazCliente {
             @Override
             public Component getListCellRendererComponent(JList<?> lista, Object contacto, int indice,
                     boolean seleccionado, boolean conFoco) {
-                boolean enLinea = vistaActual.contactos().containsKey(contacto);
+                boolean enLinea = vistaActual.contactos().get(contacto) != null;
                 String etiqueta = contacto + (enLinea ? " · en línea" : " · desconectado");
                 return super.getListCellRendererComponent(lista, etiqueta, indice, seleccionado, conFoco);
             }
@@ -275,6 +275,7 @@ public final class ImplementacionCliente implements InterfazCliente {
         botonEnviar.setFocusPainted(false);
         botonEnviar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         botonEnviar.addActionListener(evento -> enviarMensaje());
+        aplicarHover(botonEnviar, botonEnviar.getBackground());
 
         var filaMensaje = new JPanel(new BorderLayout(8, 0));
         filaMensaje.setBackground(new Color(241, 245, 249));
@@ -343,7 +344,7 @@ public final class ImplementacionCliente implements InterfazCliente {
 
         conversacion.setText(mensajes == null ? "" : mensajes.toString());
         conversacion.setCaretPosition(conversacion.getDocument().getLength());
-        botonEnviar.setEnabled(contacto != null && vistaActual.contactos().containsKey(contacto));
+        botonEnviar.setEnabled(contacto != null && vistaActual.contactos().get(contacto) != null);
     }
 
     // Acciones de cuenta y amistad
@@ -441,13 +442,13 @@ public final class ImplementacionCliente implements InterfazCliente {
     }
 
     private void cambiarClave() {
-        JDialog dialogo = crearVentanaFormulario("Cambiar clave", "Actualiza tu contraseña");
+        JDialog dialogo = crearVentanaFormulario("Cambiar clave", "Cambia la clave de tu usuario");
         var campoActual = crearCampoClave("Clave actual");
         var campoNueva = crearCampoClave("Clave nueva");
 
         JPanel formulario = crearPanelFormulario();
         agregarCampoFormulario(formulario, "Clave actual", campoActual, 0);
-        agregarCampoFormulario(formulario, "Clave nueva", campoNueva, 1);
+        agregarCampoFormulario(formulario, "Clave nueva", campoNueva, 2);
 
         var botonGuardar = crearBotonPrimario("Guardar");
         var botonCancelar = crearBotonSecundario("Cancelar");
@@ -544,7 +545,10 @@ public final class ImplementacionCliente implements InterfazCliente {
             try {
                 operacion.ejecutar();
             } catch (Exception e) {
-                SwingUtilities.invokeLater(() -> mostrarAviso("Error: " + e.getMessage()));
+                SwingUtilities.invokeLater(() -> {
+                    mostrarAviso("Error: " + e.getMessage());
+                    mostrarError("Error de operación", e.getMessage());
+                });
             }
         });
     }
@@ -628,6 +632,7 @@ public final class ImplementacionCliente implements InterfazCliente {
         boton.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
         boton.setFocusPainted(false);
         boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        aplicarHover(boton, boton.getBackground());
         return boton;
     }
 
@@ -639,6 +644,7 @@ public final class ImplementacionCliente implements InterfazCliente {
         boton.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
         boton.setFocusPainted(false);
         boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        aplicarHover(boton, boton.getBackground());
         return boton;
     }
 
@@ -691,5 +697,98 @@ public final class ImplementacionCliente implements InterfazCliente {
         botones.add(botonAceptar);
         pie.add(botones, BorderLayout.EAST);
         return pie;
+    }
+
+    private static void aplicarHover(JButton boton, Color color) {
+        boton.addMouseListener(new MouseAdapter() {
+            private Color colorNormal;
+
+            @Override
+            public void mouseEntered(MouseEvent e) {
+                if (!boton.isEnabled()) {
+                    return;
+                }
+                colorNormal = boton.getBackground();
+                boton.setBackground(mezclarColor(colorNormal, Color.WHITE, 0.12f));
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (colorNormal != null) {
+                    boton.setBackground(colorNormal);
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (boton.isEnabled()) {
+                    boton.setBackground(mezclarColor(boton.getBackground(), Color.BLACK, 0.10f));
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (boton.isEnabled() && colorNormal != null) {
+                    boton.setBackground(boton.getBounds().contains(e.getPoint())
+                            ? mezclarColor(colorNormal, Color.WHITE, 0.12f)
+                            : colorNormal);
+                }
+            }
+        });
+    }
+
+    private static Color mezclarColor(Color base, Color mezcla, float proporcion) {
+        int rojo = Math.round(base.getRed() + (mezcla.getRed() - base.getRed()) * proporcion);
+        int verde = Math.round(base.getGreen() + (mezcla.getGreen() - base.getGreen()) * proporcion);
+        int azul = Math.round(base.getBlue() + (mezcla.getBlue() - base.getBlue()) * proporcion);
+        return new Color(rojo, verde, azul);
+    }
+
+    public static void mostrarError(String titulo, String mensaje) {
+        Runnable crear = () -> {
+            JDialog dialogo = crearVentanaFormulario(titulo, "Revisa la operación e inténtalo de nuevo");
+
+            JPanel cuerpo = new JPanel(new BorderLayout());
+            cuerpo.setBackground(Color.WHITE);
+            cuerpo.setBorder(BorderFactory.createEmptyBorder(24, 32, 24, 32));
+
+            JLabel icono = new JLabel("!");
+            icono.setOpaque(true);
+            icono.setHorizontalAlignment(JLabel.CENTER);
+            icono.setPreferredSize(new Dimension(44, 44));
+            icono.setFont(new Font("SansSerif", Font.BOLD, 22));
+            icono.setForeground(Color.WHITE);
+            icono.setBackground(new Color(220, 38, 38));
+            icono.setBorder(BorderFactory.createEmptyBorder(6, 0, 6, 0));
+
+            JLabel texto = new JLabel("<html><div style='width:300px'>" +
+                    (mensaje == null || mensaje.isBlank() ? "Ha ocurrido un error inesperado." : mensaje) +
+                    "</div></html>");
+            texto.setFont(new Font("SansSerif", Font.PLAIN, 14));
+            texto.setForeground(new Color(51, 65, 85));
+
+            JPanel contenido = new JPanel(new BorderLayout(14, 0));
+            contenido.setBackground(Color.WHITE);
+            contenido.add(icono, BorderLayout.WEST);
+            contenido.add(texto, BorderLayout.CENTER);
+            cuerpo.add(contenido, BorderLayout.CENTER);
+
+            JButton aceptar = crearBotonPrimario("Aceptar");
+            aceptar.addActionListener(evento -> dialogo.dispose());
+
+            JButton cerrar = crearBotonSecundario("Cerrar");
+            cerrar.addActionListener(evento -> dialogo.dispose());
+
+            dialogo.add(cuerpo, BorderLayout.CENTER);
+            dialogo.add(crearPieFormulario(aceptar, cerrar), BorderLayout.SOUTH);
+            dialogo.getRootPane().setDefaultButton(aceptar);
+            dialogo.setVisible(true);
+        };
+
+        if (SwingUtilities.isEventDispatchThread()) {
+            crear.run();
+        } else {
+            SwingUtilities.invokeLater(crear);
+        }
     }
 }

@@ -69,6 +69,10 @@ public final class FachadaBaseDatos {
         }
     }
 
+    public List<String> listarAmigos(String usuario) throws SQLException {
+        return amistades.listarAmigos(usuario);
+    }
+
     //La sal y el hash de la clave se guardan en la base de datos para que puedan ser verificados al iniciar sesión.
     private void crearTablas() throws SQLException {
         try (var sentencia = db.createStatement()) {

@@ -17,6 +17,8 @@ public final class Cliente {
             int p=args.length>2?Integer.parseInt(args[2]):0;
             // Crea el diálogo en el hilo de eventos de Swing.
             SwingUtilities.invokeLater(()->ImplementacionCliente.acceso(d,p));
-        } catch(Exception e) { JOptionPane.showMessageDialog(null,"No se pudo abrir el directorio: "+e.getMessage()); }
+        } catch(Exception e) {
+            ImplementacionCliente.mostrarError("No se pudo abrir el directorio", e.getMessage());
+        }
     }
 }
