@@ -6,10 +6,17 @@ import negocio.rmi.InterfazServidor.Acceso;
 import negocio.rmi.InterfazServidor.Vista;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FlowLayout;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.rmi.server.UnicastRemoteObject;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,9 +24,12 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -59,22 +69,74 @@ public final class ImplementacionCliente implements InterfazCliente {
     // Acceso y ventana principal
 
     static void acceso(InterfazServidor servidor, int puertoBuzon) {
-        var campoUsuario = new JTextField(16);
-        var campoClave = new JPasswordField(16);
-        Object[] campos = {"Usuario", campoUsuario, "Clave", campoClave};
-        Object[] opciones = {"Entrar", "Registrarme", "Cancelar"};
+        JDialog ventanaAcceso = crearVentanaFormulario("Acceso", "Bienvenido de nuevo");
 
-        int opcion = JOptionPane.showOptionDialog(null, campos, "Acceso",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opciones, opciones[0]);
-        if (opcion == JOptionPane.CLOSED_OPTION || opcion == opciones.length - 1) {
-            return;
-        }
+        var campoUsuario = crearCampoTexto("Usuario");
+        var campoClave = crearCampoClave("Clave");
 
-        String nombre = campoUsuario.getText().strip();
-        String clave = new String(campoClave.getPassword());
-        boolean registrar = opcion == 1;
-        var cliente = new ImplementacionCliente(servidor, nombre);
-        new Thread(() -> cliente.iniciarSesion(clave, puertoBuzon, registrar), "acceso").start();
+        JPanel formulario = crearPanelFormulario();
+        agregarCampoFormulario(formulario, "Usuario", campoUsuario, 0);
+        agregarCampoFormulario(formulario, "Clave", campoClave, 2);
+
+        var botonEntrar = crearBotonPrimario("Entrar");
+        var botonCancelar = crearBotonSecundario("Cancelar");
+        var botonRegistro = crearEnlace("¿No tienes cuenta? Regístrate");
+
+        botonEntrar.addActionListener(evento -> {
+            String nombre = campoUsuario.getText().strip();
+            String clave = new String(campoClave.getPassword());
+            ventanaAcceso.dispose();
+            var cliente = new ImplementacionCliente(servidor, nombre);
+            new Thread(() -> cliente.iniciarSesion(clave, puertoBuzon, false), "acceso").start();
+        });
+        botonCancelar.addActionListener(evento -> ventanaAcceso.dispose());
+        botonRegistro.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent evento) {
+                ventanaAcceso.dispose();
+                registro(servidor, puertoBuzon);
+            }
+        });
+
+        ventanaAcceso.add(formulario, BorderLayout.CENTER);
+        ventanaAcceso.add(crearPieFormulario(botonEntrar, botonCancelar, botonRegistro), BorderLayout.SOUTH);
+        ventanaAcceso.getRootPane().setDefaultButton(botonEntrar);
+        ventanaAcceso.setVisible(true);
+    }
+
+    static void registro(InterfazServidor servidor, int puertoBuzon) {
+        JDialog ventanaRegistro = crearVentanaFormulario("Crear cuenta", "Únete a la mensajería");
+        var campoUsuario = crearCampoTexto("Elige un usuario");
+        var campoClave = crearCampoClave("Elige una clave");
+
+        JPanel formulario = crearPanelFormulario();
+        agregarCampoFormulario(formulario, "Usuario", campoUsuario, 0);
+        agregarCampoFormulario(formulario, "Clave", campoClave, 2);
+
+        var botonRegistrar = crearBotonPrimario("Registrarse");
+        var botonCancelar = crearBotonSecundario("Cancelar");
+        var botonAcceso = crearEnlace("Ya tienes cuenta? Inicia sesión");
+
+        botonRegistrar.addActionListener(evento -> {
+            String nombre = campoUsuario.getText().strip();
+            String clave = new String(campoClave.getPassword());
+            ventanaRegistro.dispose();
+            var cliente = new ImplementacionCliente(servidor, nombre);
+            new Thread(() -> cliente.iniciarSesion(clave, puertoBuzon, true), "registro").start();
+        });
+        botonCancelar.addActionListener(evento -> ventanaRegistro.dispose());
+        botonAcceso.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent evento) {
+                ventanaRegistro.dispose();
+                acceso(servidor, puertoBuzon);
+            }
+        });
+
+        ventanaRegistro.add(formulario, BorderLayout.CENTER);
+        ventanaRegistro.add(crearPieFormulario(botonRegistrar, botonCancelar, botonAcceso), BorderLayout.SOUTH);
+        ventanaRegistro.getRootPane().setDefaultButton(botonRegistrar);
+        ventanaRegistro.setVisible(true);
     }
 
     private void iniciarSesion(String clave, int puertoBuzon, boolean registrar) {
@@ -97,7 +159,11 @@ public final class ImplementacionCliente implements InterfazCliente {
             }
             SwingUtilities.invokeLater(() -> {
                 JOptionPane.showMessageDialog(null, e.getMessage());
-                acceso(servidor, puertoBuzon);
+                if (registrar) {
+                    registro(servidor, puertoBuzon);
+                } else {
+                    acceso(servidor, puertoBuzon);
+                }
             });
         }
     }
@@ -107,10 +173,11 @@ public final class ImplementacionCliente implements InterfazCliente {
         vistaActual = acceso.inicial();
 
         ventana.setTitle(usuario + " · Mensajería RMI");
+        ventana.getContentPane().setBackground(new Color(248, 250, 252));
         ventana.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        ventana.addWindowListener(new WindowAdapter() {
+        ventana.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
-            public void windowClosing(WindowEvent evento) {
+            public void windowClosing(java.awt.event.WindowEvent evento) {
                 cerrarSesion();
             }
         });
@@ -120,19 +187,28 @@ public final class ImplementacionCliente implements InterfazCliente {
         ventana.add(crearPanelEscritura(), BorderLayout.SOUTH);
         actualizarVista(vistaActual);
 
-        ventana.setSize(720, 460);
+        ventana.setSize(1400, 800);
+        ventana.setMinimumSize(new Dimension(620, 400));
         ventana.setLocationByPlatform(true);
         ventana.setVisible(true);
         new Thread(this::escucharAvisos, "presencia").start();
     }
 
     private JPanel crearBarraAcciones() {
-        var barra = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        var botonAnadir = new JButton("Añadir amigo");
-        var botonCambiarClave = new JButton("Cambiar clave");
-        var botonDesconectar = new JButton("Desconectar");
+        var barra = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 10));
+        barra.setBackground(new Color(30, 41, 59));
+        barra.setBorder(BorderFactory.createEmptyBorder(2, 10, 2, 10));
+
+        var botonAnadir = crearBotonVentana("Añadir amigo", new Color(37, 99, 235));
+        var botonCambiarClave = crearBotonVentana("Cambiar clave", new Color(71, 85, 105));
+        var botonDesconectar = crearBotonVentana("Desconectar", new Color(220, 38, 38));
 
         botonAnadir.addActionListener(evento -> solicitarAmistad());
+        botonSolicitudes.setFont(new Font("SansSerif", Font.BOLD, 12));
+        botonSolicitudes.setBackground(new Color(245, 158, 11));
+        botonSolicitudes.setForeground(Color.WHITE);
+        botonSolicitudes.setFocusPainted(false);
+        botonSolicitudes.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         botonSolicitudes.addActionListener(evento -> responderSolicitud());
         botonCambiarClave.addActionListener(evento -> cambiarClave());
         botonDesconectar.addActionListener(evento -> cerrarSesion());
@@ -142,6 +218,17 @@ public final class ImplementacionCliente implements InterfazCliente {
         barra.add(botonCambiarClave);
         barra.add(botonDesconectar);
         return barra;
+    }
+
+    private JButton crearBotonVentana(String texto, Color color) {
+        var boton = new JButton(texto);
+        boton.setFont(new Font("SansSerif", Font.BOLD, 12));
+        boton.setForeground(Color.WHITE);
+        boton.setBackground(color);
+        boton.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        boton.setFocusPainted(false);
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return boton;
     }
 
     private JSplitPane crearPanelConversacion() {
@@ -156,29 +243,57 @@ public final class ImplementacionCliente implements InterfazCliente {
             }
         });
         listaContactos.addListSelectionListener(evento -> mostrarConversacionSeleccionada());
+        listaContactos.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        listaContactos.setBackground(Color.WHITE);
+        listaContactos.setFixedCellHeight(38);
 
         conversacion.setEditable(false);
         conversacion.setLineWrap(true);
         conversacion.setWrapStyleWord(true);
+        conversacion.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        conversacion.setBackground(new Color(248, 250, 252));
+        conversacion.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         var panel = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
                 new JScrollPane(listaContactos), new JScrollPane(conversacion));
         panel.setDividerLocation(195);
+        panel.setDividerSize(6);
+        panel.setBorder(BorderFactory.createEmptyBorder());
         return panel;
     }
 
     private JPanel crearPanelEscritura() {
         campoMensaje.addActionListener(evento -> enviarMensaje());
+        campoMensaje.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        campoMensaje.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(203, 213, 225), 1, true),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        botonEnviar.setFont(new Font("SansSerif", Font.BOLD, 13));
+        botonEnviar.setForeground(Color.WHITE);
+        botonEnviar.setBackground(new Color(37, 99, 235));
+        botonEnviar.setBorder(BorderFactory.createEmptyBorder(9, 16, 9, 16));
+        botonEnviar.setFocusPainted(false);
+        botonEnviar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         botonEnviar.addActionListener(evento -> enviarMensaje());
 
-        var filaMensaje = new JPanel(new BorderLayout());
+        var filaMensaje = new JPanel(new BorderLayout(8, 0));
+        filaMensaje.setBackground(new Color(241, 245, 249));
+        filaMensaje.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         filaMensaje.add(campoMensaje, BorderLayout.CENTER);
         filaMensaje.add(botonEnviar, BorderLayout.EAST);
 
         avisos.setEditable(false);
+        avisos.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        avisos.setForeground(new Color(71, 85, 105));
+        avisos.setBackground(new Color(248, 250, 252));
+        avisos.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        var scrollAvisos = new JScrollPane(avisos);
+        scrollAvisos.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(226, 232, 240)));
+
         var panel = new JPanel(new BorderLayout());
+        panel.setBackground(new Color(241, 245, 249));
         panel.add(filaMensaje, BorderLayout.NORTH);
-        panel.add(new JScrollPane(avisos), BorderLayout.CENTER);
+        panel.add(scrollAvisos, BorderLayout.CENTER);
         return panel;
     }
 
@@ -234,48 +349,124 @@ public final class ImplementacionCliente implements InterfazCliente {
     // Acciones de cuenta y amistad
 
     private void solicitarAmistad() {
-        String nombre = JOptionPane.showInputDialog(ventana, "Nombre del usuario");
-        if (nombre == null) {
-            return;
-        }
+        JDialog dialogo = crearVentanaFormulario("Añadir amigo", "Envía una solicitud de amistad");
+        var campoNombre = crearCampoTexto("Nombre del usuario");
 
-        ejecutarEnSegundoPlano(() -> {
-            servidor.solicitar(idSesion, nombre.strip());
-            SwingUtilities.invokeLater(() -> mostrarAviso("Solicitud enviada a " + nombre + "."));
+        JPanel formulario = crearPanelFormulario();
+        agregarCampoFormulario(formulario, "Usuario", campoNombre, 0);
+
+        var botonEnviar = crearBotonPrimario("Enviar solicitud");
+        var botonCancelar = crearBotonSecundario("Cancelar");
+
+        botonEnviar.addActionListener(evento -> {
+            String nombre = campoNombre.getText().strip();
+            if (nombre.isEmpty()) {
+                campoNombre.requestFocusInWindow();
+                return;
+            }
+            dialogo.dispose();
+            ejecutarEnSegundoPlano(() -> {
+                servidor.solicitar(idSesion, nombre);
+                SwingUtilities.invokeLater(() -> mostrarAviso("Solicitud enviada a " + nombre + "."));
+            });
         });
+        botonCancelar.addActionListener(evento -> dialogo.dispose());
+
+        dialogo.add(formulario, BorderLayout.CENTER);
+        dialogo.add(crearPieFormulario(botonEnviar, botonCancelar), BorderLayout.SOUTH);
+        dialogo.getRootPane().setDefaultButton(botonEnviar);
+        dialogo.setVisible(true);
     }
 
     private void responderSolicitud() {
-        String origen = (String) JOptionPane.showInputDialog(ventana, "Selecciona quién te pide amistad",
-                "Solicitudes", JOptionPane.QUESTION_MESSAGE, null, vistaActual.pendientes().toArray(), null);
-        if (origen == null) {
+        if (vistaActual.pendientes().isEmpty()) {
+            mostrarAviso("No tienes solicitudes de amistad pendientes.");
             return;
         }
 
-        int respuesta = JOptionPane.showConfirmDialog(ventana, "¿Aceptar la amistad de " + origen + "?",
-                "Amistad", JOptionPane.YES_NO_CANCEL_OPTION);
-        if (respuesta == JOptionPane.YES_OPTION || respuesta == JOptionPane.NO_OPTION) {
-            boolean aceptar = respuesta == JOptionPane.YES_OPTION;
-            ejecutarEnSegundoPlano(() -> servidor.responder(idSesion, origen, aceptar));
-        }
+        JDialog dialogo = crearVentanaFormulario("Solicitudes", "Gestiona tus solicitudes de amistad");
+        var listaSolicitudes = new JList<>(vistaActual.pendientes().toArray(String[]::new));
+        listaSolicitudes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        listaSolicitudes.setSelectedIndex(0);
+        listaSolicitudes.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        listaSolicitudes.setFixedCellHeight(36);
+        listaSolicitudes.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+
+        var scroll = new JScrollPane(listaSolicitudes);
+        scroll.setBorder(BorderFactory.createLineBorder(new Color(203, 213, 225), 1, true));
+
+        JPanel formulario = crearPanelFormulario();
+        var restricciones = new GridBagConstraints();
+        restricciones.gridx = 0;
+        restricciones.gridy = 0;
+        restricciones.weightx = 1;
+        restricciones.fill = GridBagConstraints.HORIZONTAL;
+        restricciones.insets = new Insets(0, 0, 8, 0);
+        var etiqueta = new JLabel("Solicitudes pendientes");
+        etiqueta.setFont(new Font("SansSerif", Font.BOLD, 13));
+        etiqueta.setForeground(new Color(51, 65, 85));
+        formulario.add(etiqueta, restricciones);
+
+        restricciones.gridy = 1;
+        restricciones.weighty = 1;
+        restricciones.fill = GridBagConstraints.BOTH;
+        formulario.add(scroll, restricciones);
+
+        var botonAceptar = crearBotonPrimario("Aceptar");
+        var botonRechazar = crearBotonVentana("Rechazar", new Color(220, 38, 38));
+        var botonCerrar = crearBotonSecundario("Cerrar");
+
+        botonAceptar.addActionListener(evento -> {
+            String origen = listaSolicitudes.getSelectedValue();
+            if (origen == null) {
+                return;
+            }
+            dialogo.dispose();
+            ejecutarEnSegundoPlano(() -> servidor.responder(idSesion, origen, true));
+        });
+        botonRechazar.addActionListener(evento -> {
+            String origen = listaSolicitudes.getSelectedValue();
+            if (origen == null) {
+                return;
+            }
+            dialogo.dispose();
+            ejecutarEnSegundoPlano(() -> servidor.responder(idSesion, origen, false));
+        });
+        botonCerrar.addActionListener(evento -> dialogo.dispose());
+
+        dialogo.add(formulario, BorderLayout.CENTER);
+        dialogo.add(crearPieFormulario(botonAceptar, botonRechazar, botonCerrar), BorderLayout.SOUTH);
+        dialogo.getRootPane().setDefaultButton(botonAceptar);
+        dialogo.setVisible(true);
     }
 
     private void cambiarClave() {
-        var campoActual = new JPasswordField();
-        var campoNuevo = new JPasswordField();
-        Object[] campos = {"Clave actual", campoActual, "Clave nueva", campoNuevo};
-        int respuesta = JOptionPane.showConfirmDialog(ventana, campos, "Cambiar clave",
-                JOptionPane.OK_CANCEL_OPTION);
-        if (respuesta != JOptionPane.OK_OPTION) {
-            return;
-        }
+        JDialog dialogo = crearVentanaFormulario("Cambiar clave", "Actualiza tu contraseña");
+        var campoActual = crearCampoClave("Clave actual");
+        var campoNueva = crearCampoClave("Clave nueva");
 
-        String claveActual = new String(campoActual.getPassword());
-        String claveNueva = new String(campoNuevo.getPassword());
-        ejecutarEnSegundoPlano(() -> {
-            servidor.cambiarClave(idSesion, claveActual, claveNueva);
-            SwingUtilities.invokeLater(() -> mostrarAviso("Clave actualizada."));
+        JPanel formulario = crearPanelFormulario();
+        agregarCampoFormulario(formulario, "Clave actual", campoActual, 0);
+        agregarCampoFormulario(formulario, "Clave nueva", campoNueva, 1);
+
+        var botonGuardar = crearBotonPrimario("Guardar");
+        var botonCancelar = crearBotonSecundario("Cancelar");
+
+        botonGuardar.addActionListener(evento -> {
+            String claveActual = new String(campoActual.getPassword());
+            String claveNueva = new String(campoNueva.getPassword());
+            dialogo.dispose();
+            ejecutarEnSegundoPlano(() -> {
+                servidor.cambiarClave(idSesion, claveActual, claveNueva);
+                SwingUtilities.invokeLater(() -> mostrarAviso("Clave actualizada."));
+            });
         });
+        botonCancelar.addActionListener(evento -> dialogo.dispose());
+
+        dialogo.add(formulario, BorderLayout.CENTER);
+        dialogo.add(crearPieFormulario(botonGuardar, botonCancelar), BorderLayout.SOUTH);
+        dialogo.getRootPane().setDefaultButton(botonGuardar);
+        dialogo.setVisible(true);
     }
 
     // Avisos del servidor y cierre de la sesión
@@ -313,7 +504,8 @@ public final class ImplementacionCliente implements InterfazCliente {
 
         int totalSolicitudes = nuevaVista.pendientes().size();
         botonSolicitudes.setText("Solicitudes (" + totalSolicitudes + ")");
-        botonSolicitudes.setEnabled(totalSolicitudes > 0);
+        // botonSolicitudes.setEnabled(totalSolicitudes > 0);
+        botonSolicitudes.setBackground(totalSolicitudes > 0 ? new Color(245, 180, 11) : new Color(245, 140, 11));
         mostrarAviso(nuevaVista.aviso());
         mostrarConversacionSeleccionada();
     }
@@ -355,5 +547,149 @@ public final class ImplementacionCliente implements InterfazCliente {
                 SwingUtilities.invokeLater(() -> mostrarAviso("Error: " + e.getMessage()));
             }
         });
+    }
+
+    private static JDialog crearVentanaFormulario(String titulo, String subtitulo) {
+        JDialog dialogo = new JDialog((JFrame) null, titulo, true);
+        dialogo.setResizable(false);
+        dialogo.setLayout(new BorderLayout());
+        dialogo.getContentPane().setBackground(Color.WHITE);
+
+        var cabecera = new JPanel(new BorderLayout());
+        cabecera.setBackground(new Color(37, 99, 235));
+        cabecera.setBorder(BorderFactory.createEmptyBorder(18, 24, 18, 24));
+
+        var tituloLabel = new JLabel(titulo);
+        tituloLabel.setForeground(Color.WHITE);
+        tituloLabel.setFont(new Font("SansSerif", Font.BOLD, 20));
+        var subtituloLabel = new JLabel(subtitulo);
+        subtituloLabel.setForeground(new Color(219, 234, 254));
+        subtituloLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+
+        cabecera.add(tituloLabel, BorderLayout.NORTH);
+        cabecera.add(subtituloLabel, BorderLayout.SOUTH);
+        dialogo.add(cabecera, BorderLayout.NORTH);
+        dialogo.setSize(600, 500);
+        dialogo.setLocationRelativeTo(null);
+        return dialogo;
+    }
+
+    private static JPanel crearPanelFormulario() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createEmptyBorder(24, 32, 10, 32));
+        return panel;
+    }
+
+    private static JTextField crearCampoTexto(String textoAyuda) {
+        var campo = new JTextField(18);
+        estiloCampo(campo);
+        campo.setToolTipText(textoAyuda);
+        return campo;
+    }
+
+    private static JPasswordField crearCampoClave(String textoAyuda) {
+        var campo = new JPasswordField(18);
+        estiloCampo(campo);
+        campo.setToolTipText(textoAyuda);
+        return campo;
+    }
+
+    private static void estiloCampo(JTextField campo) {
+        campo.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        campo.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(203, 213, 225), 1, true),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+        campo.setPreferredSize(new Dimension(260, 38));
+    }
+
+    private static void agregarCampoFormulario(JPanel panel, String etiqueta, JTextField campo, int fila) {
+        var etiquetaLabel = new JLabel(etiqueta);
+        etiquetaLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        etiquetaLabel.setForeground(new Color(51, 65, 85));
+
+        var restricciones = new GridBagConstraints();
+        restricciones.gridx = 0;
+        restricciones.gridy = fila;
+        restricciones.anchor = GridBagConstraints.WEST;
+        restricciones.insets = new Insets(fila == 0 ? 0 : 12, 0, 6, 0);
+        panel.add(etiquetaLabel, restricciones);
+
+        restricciones.gridy = fila + 1;
+        restricciones.insets = new Insets(0, 0, 0, 0);
+        panel.add(campo, restricciones);
+    }
+
+    private static JButton crearBotonPrimario(String texto) {
+        var boton = new JButton(texto);
+        boton.setFont(new Font("SansSerif", Font.BOLD, 13));
+        boton.setForeground(Color.WHITE);
+        boton.setBackground(new Color(37, 99, 235));
+        boton.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
+        boton.setFocusPainted(false);
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return boton;
+    }
+
+    private static JButton crearBotonSecundario(String texto) {
+        var boton = new JButton(texto);
+        boton.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        boton.setForeground(new Color(51, 65, 85));
+        boton.setBackground(new Color(241, 245, 249));
+        boton.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
+        boton.setFocusPainted(false);
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return boton;
+    }
+
+    private static JLabel crearEnlace(String texto) {
+        var enlace = new JLabel("<html><u>" + texto + "</u></html>");
+        enlace.setForeground(new Color(37, 99, 235));
+        enlace.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        enlace.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        return enlace;
+    }
+
+    private static JPanel crearPieFormulario(JButton botonPrincipal, JButton botonCancelar) {
+        var pie = new JPanel(new BorderLayout());
+        pie.setBackground(Color.WHITE);
+        pie.setBorder(BorderFactory.createEmptyBorder(8, 32, 20, 32));
+
+        var botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        botones.setBackground(Color.WHITE);
+        botones.add(botonCancelar);
+        botones.add(botonPrincipal);
+
+        pie.add(botones, BorderLayout.EAST);
+        return pie;
+    }
+
+    private static JPanel crearPieFormulario(JButton botonPrincipal, JButton botonCancelar, JLabel enlace) {
+        var pie = new JPanel(new BorderLayout());
+        pie.setBackground(Color.WHITE);
+        pie.setBorder(BorderFactory.createEmptyBorder(8, 32, 20, 32));
+
+        var botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        botones.setBackground(Color.WHITE);
+        botones.add(botonCancelar);
+        botones.add(botonPrincipal);
+
+        pie.add(enlace, BorderLayout.WEST);
+        pie.add(botones, BorderLayout.EAST);
+        return pie;
+    }
+
+    private static JPanel crearPieFormulario(JButton botonAceptar, JButton botonRechazar, JButton botonCerrar) {
+        var pie = new JPanel(new BorderLayout());
+        pie.setBackground(Color.WHITE);
+        pie.setBorder(BorderFactory.createEmptyBorder(8, 32, 20, 32));
+
+        var botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        botones.setBackground(Color.WHITE);
+        botones.add(botonCerrar);
+        botones.add(botonRechazar);
+        botones.add(botonAceptar);
+        pie.add(botones, BorderLayout.EAST);
+        return pie;
     }
 }
