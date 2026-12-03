@@ -1,3 +1,5 @@
+package negocio.rmi;
+
 import java.rmi.*;
 import java.io.Serializable;
 import java.util.*;

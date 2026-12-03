@@ -11,7 +11,7 @@ dependencies {
     implementation files('lib/h2.jar')
 }
 
-// Los .java están directamente en src2/, sin subcarpetas main/java
+// src2/ es la raíz de los paquetes Java.
 sourceSets {
     main {
         java {
@@ -32,7 +32,7 @@ tasks.register('servidor', JavaExec) {
     group = 'application'
     description = 'Arranca el servidor de mensajería (registro RMI + base de datos H2)'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'Servidor'
+    mainClass = 'negocio.Servidor'
     args = [project.findProperty('puerto') ?: '1099',
             project.findProperty('bd') ?: './datos/datos']
     if (project.hasProperty('ip')) {
@@ -40,13 +40,13 @@ tasks.register('servidor', JavaExec) {
     }
 }
 
-// ./gradlew cliente [-Phost=localhost] [-Ppuerto=1099] [-Pid=ana] [-Pip=192.168.1.20]
+// ./gradlew cliente [-Phost=localhost] [-Ppuerto=1099] [-Pip=192.168.1.20]
 //   -Pip: IP de ESTE equipo, para que los otros clientes puedan escribirle directamente
 tasks.register('cliente', JavaExec) {
     group = 'application'
     description = 'Arranca un cliente de mensajería con interfaz gráfica'
     classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'Cliente'
+    mainClass = 'presentacion.Cliente'
     def argumentos = [project.findProperty('host') ?: 'localhost',
                       project.findProperty('puerto') ?: '1099']
     if (project.hasProperty('id')) {
@@ -59,8 +59,8 @@ tasks.register('cliente', JavaExec) {
 }
 
 // ./gradlew empaquetar  ->  genera mensajeria.jar (clases + H2) en la raíz del proyecto:
-//   java -cp mensajeria.jar Servidor
-//   java -cp mensajeria.jar Cliente localhost 1099 ana
+//   java -cp mensajeria.jar negocio.Servidor
+//   java -cp mensajeria.jar presentacion.Cliente localhost 1099
 tasks.register('empaquetar', Jar) {
     group = 'build'
     description = 'Genera mensajeria.jar con las clases y H2 incluido'
@@ -73,7 +73,7 @@ tasks.register('empaquetar', Jar) {
 
 // Copia las librerías a build/libs-run para lanzar los programas con 'java' directamente:
 //   ./gradlew classes libs
-//   java -cp "build/classes/java/main:build/libs-run/*" Cliente localhost 1099 ana
+//   java -cp "build/classes/java/main:build/libs-run/*" presentacion.Cliente localhost 1099
 tasks.register('libs', Copy) {
     from configurations.runtimeClasspath
     into layout.buildDirectory.dir('libs-run')

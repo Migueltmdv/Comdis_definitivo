@@ -1,3 +1,5 @@
+package negocio.rmi;
+
 import java.rmi.*;
 
 /** Lo que cada cliente expone por RMI: otros clientes le envían mensajes directamente. */

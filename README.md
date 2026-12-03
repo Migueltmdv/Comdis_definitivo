@@ -8,29 +8,34 @@ Comdis_definitivo/
 ├── gradle/                 ← wrapper de Gradle (el tuyo, no se toca)
 ├── lib/h2.jar              ← driver/motor H2 (el tuyo)
 ├── src2/
-│   ├── InterfazServidor.java        interfaz remota del servidor
-│   ├── InterfazCliente.java         interfaz remota de cada cliente
-│   ├── ImplementacionServidor.java  lógica del servidor (sesiones, avisos, amistades)
-│   ├── DAOServidor.java             ÚNICA clase que habla con la base de datos H2
-│   ├── ImplementacionCliente.java   lógica del cliente (objeto remoto + envío directo)
-│   ├── Servidor.java                main del servidor (crea el registro RMI)
-│   ├── Cliente.java                 main del cliente
-│   ├── VentanaAcceso.java           GUI: entrar / registrarse
-│   ├── VentanaChat.java             GUI: amigos y chats
-│   ├── Seguridad.java               hash PBKDF2, validaciones, filtro de deserialización
-│   └── EstadoInicial.java, ErrorServicio.java   objetos serializables de intercambio
+│   ├── presentacion/
+│   │   ├── Cliente.java                 arranque del cliente
+│   │   └── ImplementacionCliente.java   ventanas Swing y comunicación del cliente
+│   ├── negocio/
+│   │   ├── Servidor.java                arranque del servidor y registro RMI
+│   │   ├── ImplementacionServidor.java  sesiones, avisos y amistades
+│   │   └── rmi/
+│   │       ├── InterfazServidor.java    operaciones remotas y tipos de intercambio
+│   │       └── InterfazCliente.java     recepción remota de mensajes
+│   └── datos/
+│       ├── FachadaBaseDatos.java        conexión H2 y transacciones entre DAO
+│       ├── DAOUsuarios.java             cuentas y credenciales
+│       ├── DAOAmistades.java            amistades confirmadas
+│       └── DAOSolicitudes.java          solicitudes pendientes
 ├── build.gradle, settings.gradle, gradlew, gradlew.bat
 ```
-Flujo en el servidor: `cliente --RMI--> ImplementacionServidor --> DAOServidor --> H2 (datos/datos.mv.db)`.
+Flujo en el servidor: `cliente --RMI--> ImplementacionServidor --> FachadaBaseDatos --> DAO --> H2`.
 El cliente nunca ve la base de datos. Los mensajes de chat van de cliente a cliente (nunca por el servidor).
 
 ## Ejecución
 ```
 ./gradlew servidor                       # registro en el puerto 1099, BD en datos/datos.mv.db
-./gradlew cliente -Pid=ana               # una terminal por cliente
-./gradlew cliente -Pid=bea
+./gradlew cliente                        # una terminal por cliente, el usuario se elige al entrar
 ./gradlew empaquetar                     # genera mensajeria.jar (clases + H2)
 ```
+Tras empaquetar, usa `java -cp mensajeria.jar negocio.Servidor` para el servidor
+y `java -cp mensajeria.jar presentacion.Cliente` para el cliente.
+
 Varios equipos: `./gradlew servidor -Pip=IP_SERVIDOR` y
 `./gradlew cliente -Phost=IP_SERVIDOR -Pip=IP_DE_ESTE_EQUIPO` (los clientes se escriben directamente entre sí).
 
@@ -48,8 +53,8 @@ Varios equipos: `./gradlew servidor -Pip=IP_SERVIDOR` y
 4. Cerrar una ventana → el otro ve ○ al instante.
 
 ## Cómo se cumple el enunciado
-- **Mensajes sin pasar por el servidor**: el servidor solo entrega las referencias remotas de los amigos; `ImplementacionCliente.enviar` llama a `recibirMensaje` del cliente destino. `InterfazServidor` no tiene ningún método que reciba mensajes.
-- **Avisos**: al conectar se avisa a los amigos en línea y se devuelve al recién llegado quiénes lo están (`EstadoInicial`); al desconectar (o caerse) se avisa a los amigos. Solo a amigos.
+- **Mensajes sin pasar por el servidor**: el servidor entrega las referencias remotas de los amigos en línea. `ImplementacionCliente.enviar` llama a `recibir` del cliente destino.
+- **Avisos**: al conectar se avisa a los amigos en línea y se devuelve al recién llegado quiénes lo están en la `Vista` de `Acceso`. Al desconectar o caducar la sesión se avisa a los amigos.
 - **Amistad**: solicitud por nombre, válida solo tras aceptarla; pendientes guardadas en la BD aunque el usuario esté desconectado.
 - **Clave modificable**: `cambiarClave`.
 
